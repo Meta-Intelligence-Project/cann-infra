@@ -1,0 +1,10 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "causal-wam-ascendc"
+version = "0.1.0"
+description = "Zero-modification Ascend C++ kernel acceleration plugin for Causal-WAM-Veomni (2-expert & 3-expert)"
+readme = "README.md"
+requires-python = ">=3.10"

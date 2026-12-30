@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.so
+*.o
+*.a
+build/
+*.egg-info/
+.eggs/
+.DS_Store
+outputs/
+wandb/
+*.log
+/tmp/
