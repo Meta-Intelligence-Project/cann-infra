@@ -1,8 +1,8 @@
-# 部署与使用指南（8 卡零改动 & 12/16 卡异步 VAE）
+# 8 卡部署与使用指南（原仓 0 改动）
 
 ---
 
-## 1. 8 卡部署（原 `Causal-WAM-Veomni` 仓库 0 改动、训练命令 0 改动）
+## 1. 一键编译安装（原 `Causal-WAM-Veomni` 仓库 0 改动、训练命令 0 改动）
 
 ### 方式 A：新机器 conda 环境可写（推荐）
 
@@ -57,9 +57,9 @@ torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8ca
 
 ---
 
-## 2. 8 卡 YAML 推荐配置（关 GC 拿满 1.36×–1.41×）
+## 2. 8 卡 YAML 推荐配置（关 GC 拿满 1.36×–1.49×）
 
-在 Ascend 910C（64 GB HBM）上，三专家 `28L-1024`（`samples_per_pack: 8`）关闭 Gradient Checkpointing 后峰值显存约 **41.6 GB / 64 GB**，可直接省去 28 层反向重算：
+在 Ascend 910C（64 GB HBM）上，三专家 `28L-1024` 与两专家（`samples_per_pack: 8`）关闭 Gradient Checkpointing 后峰值显存仅 **41.6–42.2 GB / 64 GB**，可直接省去 28 层反向重算：
 
 ```yaml
 model:
@@ -92,6 +92,6 @@ model:
 2. **找不到 `libcausal_wam_kernels.so`**：
    - `build_all.sh` 已将其复制至 `causal_wam_ascendc/` 并写入 `-Wl,-rpath,'$ORIGIN'`，无需配置 `LD_LIBRARY_PATH`。若手动移动 `.so`，请保证两个 `.so` 位于同一目录。
 3. **多卡启动卡死或设备错位**：
-   - `ASCEND_RT_VISIBLE_DEVICES` 必须严格按升序填写（如 `8,9,10,11,12,13,14,15`），不可乱序。
+   - `ASCEND_RT_VISIBLE_DEVICES` 必须严格按升序填写（如 `0,1,2,3,4,5,6,7` 或 `8,9,10,11,12,13,14,15`），不可乱序。
 4. **同构集群免编译分发**：
    - 若多台机器的架构（`aarch64`）、芯片（910C）、CANN、Python 及 PyTorch 版本完全一致，可在一台机器执行 `pip wheel --no-build-isolation --no-deps ./causal-wam-ascendc` 打出 `.whl`，其余机器直接 `pip install causal_wam_ascendc-*.whl` 零秒安装。
