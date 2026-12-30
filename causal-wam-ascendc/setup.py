@@ -31,9 +31,18 @@ class InstallLibWithPth(install_lib):
 
     def run(self):
         super().run()
+        self._pth_out = None
         if os.environ.get("CAUSAL_WAM_NO_PTH", "0") != "1":
             pth_path = Path(self.install_dir) / PTH_NAME
             pth_path.write_text(PTH_CONTENT, encoding="utf-8")
+            self._pth_out = str(pth_path)
+
+    def get_outputs(self):
+        outputs = list(super().get_outputs())
+        pth_out = getattr(self, "_pth_out", None)
+        if pth_out and pth_out not in outputs:
+            outputs.append(pth_out)
+        return outputs
 
 
 setup(

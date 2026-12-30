@@ -3,8 +3,52 @@
 面向华为昇腾 **Ascend 910C / 910B（CANN 9.1.0+）** 的 `Causal-WAM-Veomni` **8 卡零改动** 训练加速库，基于 **9 个原生 Ascend C++ 融合核函数 + C++ CSR 倒排索引 + Wan VAE 同卡批量融合优化**，同时支持 **三专家（`feat/frame-wise-sampling-triple-expert`）** 与 **两专家（`feat/frame-wise-sampling`）** 架构。
 
 - **0 行改动原仓代码**：运行时惰性挂载，原 `Causal-WAM-Veomni` 仓库保持 `git status` 完全干净。
-- **0 改动训练命令**：安装后直接运行原 `torchrun --nproc_per_node=8` 启动命令；随时可用 `CAUSAL_WAM_ASCENDC=0` 一键回退原版。
-- **8 卡算力 100% 用于训练**：无需拆卡做 VAE 解耦，全卡 FSDP2 满载，单步与全局吞吐同比例实测提速 **1.36×–1.49×**。
+- **0 改动训练命令**：安装后直接运行原 `torchrun --nproc_per_node=8` 启动命令。
+- **随时一键开关与卸载**：通过 `CAUSAL_WAM_ASCENDC=0/1` 热切换，或 `pip uninstall` 一键彻底移除。
+
+---
+
+## 快速开始（8 卡 0 改动原代码）
+
+### 1. 一键编译安装并启动
+```bash
+git clone https://github.com/Meta-Intelligence-Project/cann-infra.git
+cd cann-infra
+
+source /usr/local/Ascend/cann-9.1.0/set_env.sh
+conda activate <你的训练环境>
+
+# 1. 一键编译并安装插件（约 20-40 秒；910B 请加 SOC_VERSION=Ascend910B4）
+pip install --no-build-isolation --no-deps ./causal-wam-ascendc
+
+# 2. 5 秒算子与精度自检
+python3 scripts/verify_ascendc_ops.py
+
+# 3. 直接跑原生 8 卡训练命令（无需修改 Causal-WAM-Veomni 任何代码）
+export PYTORCH_NPU_ALLOC_CONF="expandable_segments:True"
+export MULTI_STREAM_MEMORY_REUSE=2
+torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8card_config.yaml>
+```
+
+> 推荐在 8 卡 YAML 中将 `model.accelerator.gradient_checkpointing.enable` 设为 `false`（峰值显存 ~41.6–42.2 GB / 64 GB），可获得最高 8 卡吞吐。
+
+### 2. 如何开关与卸载算子
+
+- **默认开启**：安装后无需额外设置，或显式传 `CAUSAL_WAM_ASCENDC=1`，所有 9 个 Ascend C++ 算子与 VAE 优化自动生效。
+- **一键彻底关闭（100% 回退原生代码，无需卸载/重编）**：
+  ```bash
+  CAUSAL_WAM_ASCENDC=0 torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8card_config.yaml>
+  ```
+  设为 `0` 时，自动挂载 hook 根本不会注册，模型 100% 走原版实现。
+- **仅调小或关闭 VAE 批处理（保留全部 9 个融合算子）**：
+  ```bash
+  # 默认 8（最快，VAE 瞬时峰值 ~25 GB）；调小为 4/2 省显存；设为 1 关闭 VAE 批处理
+  COSMOS3_VAE_BATCH_SIZE=4 torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8card_config.yaml>
+  ```
+- **彻底卸载算子插件**：
+  ```bash
+  pip uninstall -y causal-wam-ascendc
+  ```
 
 ---
 
@@ -46,8 +90,7 @@ cann-infra/
 │   ├── causal_wam_ascendc/          # ops.py + 惰性 import hook + 运行时 monkey-patch
 │   ├── CMakeLists.txt               # 参数化 AscendC CMake 构建配置
 │   ├── build_all.sh                 # 自适应一键编译脚本（自动探测 CANN/SoC/PyTorch/ABI）
-│   ├── setup.py & pyproject.toml    # 标准 pip 一键编译安装（含 .pth 自动挂载）
-│   └── sitecustomize.py             # 只读 conda 环境免 pip 安装自动挂载入口
+│   └── setup.py & pyproject.toml    # 标准 pip 一键编译安装（含 .pth 自动挂载）
 ├── dist/
 │   └── causal-wam-ascendc-src.tar.gz # 29 KB 纯源码压缩包（可直接拷贝到新机器一键编译）
 ├── scripts/
@@ -56,42 +99,7 @@ cann-infra/
 └── docs/
     ├── architecture_and_optimizations.md  # 9 个 Ascend C++ 算子与全链路优化原理解析
     ├── benchmarks.md                      # 三专家 & 两专家完整 8 卡性能与数值一致性报告
-    └── deployment_guide.md                # 8 卡可写/只读 conda 部署指南、环境变量说明与排错
+    └── deployment_guide.md                # 8 卡安装、开关、卸载、环境变量与排错指南
 ```
 
----
-
-## 快速开始（8 卡 0 改动原代码，3 步搞定）
-
-### 情况 1：conda 环境可写（推荐）
-```bash
-source /usr/local/Ascend/cann-9.1.0/set_env.sh
-conda activate <你的训练环境>
-
-# 1. 一键编译并安装插件（约 20-40 秒；910B 请加 SOC_VERSION=Ascend910B4）
-pip install --no-build-isolation --no-deps ./causal-wam-ascendc
-
-# 2. 5 秒算子与精度自检
-python3 scripts/verify_ascendc_ops.py
-
-# 3. 直接跑原生 8 卡训练命令（无需修改 Causal-WAM-Veomni 任何代码）
-export PYTORCH_NPU_ALLOC_CONF="expandable_segments:True"
-export MULTI_STREAM_MEMORY_REUSE=2
-torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8card_config.yaml>
-```
-
-### 情况 2：只读共享 conda 环境（零写入 conda）
-```bash
-source /usr/local/Ascend/cann-9.1.0/set_env.sh
-conda activate <你的训练环境>
-
-bash ./causal-wam-ascendc/build_all.sh
-export PYTHONPATH="$(pwd)/causal-wam-ascendc:${PYTHONPATH:-}"
-export PYTORCH_NPU_ALLOC_CONF="expandable_segments:True"
-export MULTI_STREAM_MEMORY_REUSE=2
-torchrun --standalone --nproc_per_node=8 tasks/train_causal_cosmos3.py <your_8card_config.yaml>
-```
-
-- 推荐在 8 卡 YAML 中将 `model.accelerator.gradient_checkpointing.enable` 设为 `false`（峰值显存 ~41.6–42.2 GB / 64 GB），获得最高 8 卡吞吐。
-- 随时可通过 `CAUSAL_WAM_ASCENDC=0` 一键关闭插件回退原版。
-- 详细架构原理、完整性能与精度报告、部署与排错指南请查阅 [docs/](./docs/)。
+详细架构原理、完整性能与精度报告、环境变量说明与排错指南请查阅 [docs/](./docs/)。
